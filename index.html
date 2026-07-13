@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>마케팅 예산 트래커</title>
+<style>
+  :root {
+    --surface-1:      #fcfcfb;
+    --page-plane:     #f9f9f7;
+    --text-primary:   #0b0b0b;
+    --text-secondary: #52514e;
+    --text-muted:     #898781;
+    --gridline:       #e1e0d9;
+    --baseline:       #c3c2b7;
+    --border:         rgba(11,11,11,0.10);
+    --series-1:       #2a78d6; /* blue */
+    --series-2:       #1baf7a; /* aqua */
+    --series-3:       #eda100; /* yellow */
+    --series-4:       #008300; /* green */
+    --series-5:       #4a3aa7; /* violet */
+    --series-6:       #e34948; /* red */
+    --series-7:       #e87ba4; /* magenta */
+    --series-8:       #eb6834; /* orange */
+    --seq-100: #cde2fb; --seq-200: #9ec5f4; --seq-350: #5598e7;
+    --seq-450: #2a78d6; --seq-550: #1c5cab; --seq-650: #104281;
+    --status-good: #0ca30c; --status-warning: #fab219;
+    --status-serious: #ec835a; --status-critical: #d03b3b;
+    --radius: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --surface-1:      #1a1a19;
+      --page-plane:     #0d0d0d;
+      --text-primary:   #ffffff;
+      --text-secondary: #c3c2b7;
+      --text-muted:     #898781;
+      --gridline:       #2c2c2a;
+      --baseline:       #383835;
+      --border:         rgba(255,255,255,0.10);
+      --series-1:       #3987e5; --series-2: #199e70; --series-3: #c98500;
+      --series-4:       #008300; --series-5: #9085e9; --series-6: #e66767;
+      --series-7:       #d55181; --series-8: #d95926;
+      --seq-100: #184f95; --seq-200: #104281; --seq-350: #256abf;
+      --seq-450: #3987e5; --seq-550: #5598e7; --seq-650: #86b6ef;
+      --status-good: #0ca30c; --status-warning: #fab219;
+      --status-serious: #ec835a; --status-critical: #d03b3b;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: var(--page-plane);
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 24px 20px 64px; }
+  header.top { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+  header.top h1 { font-size: 20px; margin: 0; }
+  header.top .meta { font-size: 12px; color: var(--text-muted); }
+  .status-line { display:flex; align-items:center; gap:8px; font-size:12px; color: var(--text-muted); margin-bottom: 20px;}
+  .status-dot { width:8px; height:8px; border-radius:50%; background: var(--status-good); flex-shrink:0; }
+  .status-dot.err { background: var(--status-critical); }
+  .status-dot.loading { background: var(--text-muted); }
+  button.refresh {
+    font-size:12px; color: var(--series-1); background:none; border:1px solid var(--border);
+    border-radius: 999px; padding: 3px 10px; cursor:pointer;
+  }
+  button.refresh:hover { background: var(--surface-1); }
+
+  .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: var(--radius); }
+
+  .month-nav { display:flex; align-items:center; justify-content:space-between; margin-bottom: 14px; }
+  .month-nav .label { font-size: 18px; font-weight: 600; min-width: 140px; text-align:center; }
+  .month-nav button {
+    width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--surface-1); color: var(--text-primary); cursor: pointer; font-size: 16px;
+  }
+  .month-nav button:hover { background: var(--gridline); }
+  .month-nav button:disabled { opacity: 0.35; cursor: default; }
+
+  .stat-row { display:flex; gap:14px; margin-bottom: 18px; flex-wrap: wrap; }
+  .stat-tile { flex: 1 1 160px; padding: 14px 16px; }
+  .stat-tile .k { font-size: 12px; color: var(--text-secondary); margin-bottom: 6px; }
+  .stat-tile .v { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .stat-tile .v small { font-size: 13px; color: var(--text-muted); font-weight: 400; }
+
+  .main-grid { display: grid; grid-template-columns: minmax(0,1fr) 300px; gap: 18px; align-items: start; }
+  @media (max-width: 860px) { .main-grid { grid-template-columns: 1fr; } }
+
+  .calendar { padding: 16px; }
+  .dow-row, .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); }
+  .dow-row div { text-align:center; font-size: 11px; color: var(--text-muted); padding-bottom: 8px; }
+  .cal-grid { gap: 4px; }
+  .day-cell {
+    position: relative; min-height: 68px; border-radius: 8px; border: 1px solid var(--gridline);
+    padding: 6px 6px; cursor: default; background: var(--surface-1);
+  }
+  .day-cell.empty { border: none; background: none; }
+  .day-cell.has-data { cursor: pointer; }
+  .day-cell.has-data:hover { outline: 2px solid var(--series-1); outline-offset: -1px; }
+  .day-cell.selected { outline: 2px solid var(--text-primary); outline-offset: -1px; }
+  .day-cell .dnum { font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .day-cell.today .dnum { color: var(--series-1); font-weight: 700; }
+  .day-cell .damt { margin-top: 18px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text-primary); }
+  .day-cell .dcount { font-size: 10px; color: var(--text-muted); }
+  .day-cell.negative { background: #fbe9e8 !important; color: var(--text-primary) !important; }
+  .day-cell.negative .damt { color: var(--status-critical); }
+  @media (prefers-color-scheme: dark) { .day-cell.negative { background: #3a2422 !important; } }
+
+  .side-panel { padding: 16px; min-height: 200px; }
+  .side-panel h3 { font-size: 13px; margin: 0 0 10px; color: var(--text-secondary); }
+  .tx-item { padding: 8px 0; border-bottom: 1px solid var(--gridline); }
+  .tx-item:last-child { border-bottom: none; }
+  .tx-item .amt { font-weight: 600; font-variant-numeric: tabular-nums; font-size: 13px; }
+  .tx-item .acct { font-size: 11px; color: var(--series-1); }
+  .tx-item .who { font-size: 11px; color: var(--text-secondary); margin-top: 2px; }
+  .tx-item .desc { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+  .empty-state { color: var(--text-muted); font-size: 12px; text-align:center; padding: 40px 10px; }
+
+  .acct-table { margin-top: 18px; padding: 16px; }
+  .acct-table h3 { font-size: 13px; margin: 0 0 12px; color: var(--text-secondary); }
+  table.acct { width: 100%; border-collapse: collapse; font-size: 12px; }
+  table.acct th { text-align: left; color: var(--text-muted); font-weight: 500; padding: 6px 8px; border-bottom: 1px solid var(--gridline); }
+  table.acct td { padding: 7px 8px; border-bottom: 1px solid var(--gridline); font-variant-numeric: tabular-nums; }
+  table.acct td.num { text-align: right; }
+  table.acct tr:last-child td { border-bottom: none; }
+  .bar-track { background: var(--gridline); border-radius: 4px; height: 6px; margin-top: 4px; overflow:hidden; }
+  .bar-fill { height: 100%; background: var(--series-1); border-radius: 4px; }
+  .amt-neg { color: var(--status-critical); }
+  .cat-name { display:flex; flex-direction:column; gap:2px; }
+  .cat-name .sub { font-size: 10px; color: var(--text-muted); }
+
+  a.src-link { color: var(--series-1); text-decoration:none; }
+  a.src-link:hover { text-decoration:underline; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>마케팅 예산 트래커 — 달력뷰</h1>
+    <div class="meta">2026 · TRKW Marketing</div>
+  </header>
+  <div class="status-line">
+    <span id="statusDot" class="status-dot loading"></span>
+    <span id="statusText">Google Sheets에서 데이터 불러오는 중…</span>
+    <button class="refresh" id="refreshBtn">새로고침</button>
+  </div>
+
+  <div class="month-nav">
+    <button id="prevBtn" aria-label="이전 달">‹</button>
+    <div class="label" id="monthLabel">–</div>
+    <button id="nextBtn" aria-label="다음 달">›</button>
+  </div>
+
+  <div class="stat-row">
+    <div class="card stat-tile"><div class="k">이번 달 총 지출</div><div class="v" id="tileMonthTotal">–</div></div>
+    <div class="card stat-tile"><div class="k">이번 달 거래 건수</div><div class="v" id="tileMonthCount">–</div></div>
+    <div class="card stat-tile"><div class="k">가장 많이 쓴 Acct</div><div class="v" id="tileTopAcct">–</div></div>
+  </div>
+
+  <div class="main-grid">
+    <div class="card calendar">
+      <div class="dow-row">
+        <div>일</div><div>월</div><div>화</div><div>수</div><div>목</div><div>금</div><div>토</div>
+      </div>
+      <div class="cal-grid" id="calGrid"></div>
+    </div>
+    <div class="card side-panel" id="sidePanel">
+      <h3>날짜를 선택하세요</h3>
+      <div class="empty-state">달력에서 날짜를 클릭하면<br>그날 지출 내역이 여기 표시돼요.</div>
+    </div>
+  </div>
+
+  <div class="card acct-table">
+    <h3 id="acctTableTitle">이번 달 Acct별 지출</h3>
+    <table class="acct">
+      <thead><tr><th>Acct</th><th class="num">금액</th><th style="width:140px">비중</th></tr></thead>
+      <tbody id="acctTableBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const SHEET_ID = '1IvRbNAVptvdHkcs5Ccl7tMNsrVYKI6LNKUw98C1HNpU';
+// "웹에 게시" CSV 링크 (fetch가 막힐 때의 대체 경로). 시트를 다시 게시하면 gid가 바뀔 수 있어요.
+const PUB_BASE = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSAhPMIBxojndASxoRwr5Lmxlpogv8NLk2gyK-ta9G4cGTQXw5IYe7OpGrhied8AZVJnZwzuGT9PJSo/pub';
+const SHEET_GIDS = { 'Transactions': '811526298', 'Budget': '1497676437' };
+const csvUrl = (sheet) => `${PUB_BASE}?gid=${SHEET_GIDS[sheet]}&single=true&output=csv&_=${Date.now()}`;
+
+// Primary method: JSONP via <script> tag against the gviz endpoint.
+// This does NOT go through fetch()/XHR, so it is not subject to CORS at all —
+// the classic, most reliable way to pull a public Google Sheet into a static page.
+function loadViaJsonp(sheetName, timeoutMs = 10000) {
+  return new Promise((resolve, reject) => {
+    const cbName = '__gviz_cb_' + sheetName.replace(/[^a-zA-Z0-9]/g, '') + '_' + Math.floor(Math.random()*1e9);
+    const script = document.createElement('script');
+    let done = false;
+    const cleanup = () => { delete window[cbName]; script.remove(); };
+    window[cbName] = (json) => {
+      if (done) return;
+      done = true;
+      cleanup();
+      resolve(json);
+    };
+    script.onerror = () => {
+      if (done) return;
+      done = true;
+      cleanup();
+      reject(new Error('script load error'));
+    };
+    script.src = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json;responseHandler:${cbName}&sheet=${encodeURIComponent(sheetName)}&_=${Date.now()}`;
+    document.head.appendChild(script);
+    setTimeout(() => {
+      if (done) return;
+      done = true;
+      cleanup();
+      reject(new Error('timeout'));
+    }, timeoutMs);
+  });
+}
+
+function gvizJsonToObjects(json) {
+  const cols = json.table.cols.map(c => c.label || c.id);
+  return json.table.rows.filter(Boolean).map(r => {
+    const o = {};
+    cols.forEach((label, i) => {
+      const cell = r.c[i];
+      let v = cell ? cell.v : '';
+      if (typeof v === 'string' && v.startsWith('Date(')) {
+        const nums = v.slice(5, -1).split(',').map(Number);
+        v = new Date(nums[0], nums[1], nums[2]);
+      }
+      o[label] = (v === null || v === undefined) ? '' : v;
+    });
+    return o;
+  });
+}
+
+// Fallback method: fetch() against the "Publish to web" CSV link.
+function parseCSV(text) {
+  const rows = [];
+  let row = [], field = '', inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i], next = text[i+1];
+    if (inQuotes) {
+      if (c === '"' && next === '"') { field += '"'; i++; }
+      else if (c === '"') { inQuotes = false; }
+      else { field += c; }
+    } else {
+      if (c === '"') inQuotes = true;
+      else if (c === ',') { row.push(field); field = ''; }
+      else if (c === '\r') { /* skip */ }
+      else if (c === '\n') { row.push(field); rows.push(row); row = []; field = ''; }
+      else { field += c; }
+    }
+  }
+  if (field.length || row.length) { row.push(field); rows.push(row); }
+  return rows.filter(r => r.length > 1 || (r.length===1 && r[0] !== ''));
+}
+
+function toNum(s) {
+  if (s === undefined || s === null || s === '') return 0;
+  if (typeof s === 'number') return s;
+  const n = parseFloat(String(s).replace(/,/g, ''));
+  return isNaN(n) ? 0 : n;
+}
+
+function rowsToObjects(rows) {
+  const header = rows[0];
+  return rows.slice(1).map(r => {
+    const o = {};
+    header.forEach((h, i) => o[h] = r[i] !== undefined ? r[i] : '');
+    return o;
+  });
+}
+
+async function loadViaCsvFallback(sheetName) {
+  const res = await fetch(csvUrl(sheetName));
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const text = await res.text();
+  return rowsToObjects(parseCSV(text));
+}
+
+function fmtKRW(n) {
+  const sign = n < 0 ? '-' : '';
+  n = Math.abs(Math.round(n));
+  return sign + n.toLocaleString('ko-KR') + '원';
+}
+function fmtCompact(n) {
+  const sign = n < 0 ? '-' : '';
+  n = Math.abs(n);
+  if (n >= 100000000) return sign + (n/100000000).toFixed(1) + '억';
+  if (n >= 10000) return sign + (n/10000).toFixed(0) + '만원';
+  return sign + n.toLocaleString('ko-KR') + '원';
+}
+
+let TX = [];       // transactions
+let BUDGET = [];   // budget rows
+let state = { year: null, month: null, selectedDate: null };
+
+async function loadData() {
+  setStatus('loading', 'Google Sheets에서 데이터 불러오는 중… (JSONP)');
+  let txRows, budRows, method = 'JSONP';
+  try {
+    const [txJson, budJson] = await Promise.all([
+      loadViaJsonp('Transactions'),
+      loadViaJsonp('Budget')
+    ]);
+    txRows = gvizJsonToObjects(txJson);
+    budRows = gvizJsonToObjects(budJson);
+  } catch (jsonpErr) {
+    console.warn('JSONP failed, falling back to CSV fetch:', jsonpErr);
+    setStatus('loading', 'Google Sheets에서 데이터 불러오는 중… (CSV 대체 경로)');
+    method = 'CSV';
+    try {
+      [txRows, budRows] = await Promise.all([
+        loadViaCsvFallback('Transactions'),
+        loadViaCsvFallback('Budget')
+      ]);
+    } catch (csvErr) {
+      console.error('CSV fallback also failed:', csvErr);
+      setStatus('err', `데이터를 불러오지 못했어요 (JSONP: ${jsonpErr.message} / CSV: ${csvErr.message}). 시트가 "링크가 있는 모든 사용자: 뷰어"로 공유되어 있는지, 인터넷 연결을 확인해주세요.`);
+      return;
+    }
+  }
+
+  try {
+    TX = txRows.filter(r => r['Date']);
+    BUDGET = budRows.filter(r => r['Acct']);
+    TX.forEach(t => {
+      t._amount = toNum(t['Amount (KRW)']);
+      const d = new Date(t['Date']);
+      t._date = d;
+      t._y = d.getFullYear();
+      t._m = d.getMonth(); // 0-indexed
+      t._day = d.getDate();
+    });
+    setStatus('ok', `연결됨(${method}) · 거래 ${TX.length}건 불러옴 · ${new Date().toLocaleTimeString('ko-KR')} 기준`);
+
+    if (TX.length) {
+      const maxDate = TX.reduce((a,b) => a._date > b._date ? a : b)._date;
+      state.year = maxDate.getFullYear();
+      state.month = maxDate.getMonth();
+    } else {
+      const now = new Date();
+      state.year = now.getFullYear();
+      state.month = now.getMonth();
+    }
+    render();
+  } catch (err) {
+    console.error(err);
+    setStatus('err', '데이터는 불러왔지만 화면을 그리는 중 오류가 났어요: ' + err.message);
+  }
+}
+
+function setStatus(kind, text) {
+  const dot = document.getElementById('statusDot');
+  dot.className = 'status-dot' + (kind === 'err' ? ' err' : kind === 'loading' ? ' loading' : '');
+  document.getElementById('statusText').textContent = text;
+}
+
+function render() {
+  renderMonthLabel();
+  renderCalendar();
+  renderStats();
+  renderAcctTable();
+  renderSidePanel(null);
+}
+
+function renderMonthLabel() {
+  document.getElementById('monthLabel').textContent = `${state.year}년 ${state.month+1}월`;
+}
+
+function txForMonth(y, m) {
+  return TX.filter(t => t._y === y && t._m === m);
+}
+
+function renderCalendar() {
+  const grid = document.getElementById('calGrid');
+  grid.innerHTML = '';
+  const y = state.year, m = state.month;
+  const firstDow = new Date(y, m, 1).getDay();
+  const daysInMonth = new Date(y, m+1, 0).getDate();
+  const monthTx = txForMonth(y, m);
+
+  const byDay = {};
+  monthTx.forEach(t => {
+    byDay[t._day] = byDay[t._day] || { total: 0, count: 0 };
+    byDay[t._day].total += t._amount;
+    byDay[t._day].count += 1;
+  });
+  const maxDayTotal = Math.max(1, ...Object.values(byDay).map(v => v.total));
+
+  const todayStr = new Date().toDateString();
+
+  for (let i = 0; i < firstDow; i++) {
+    const cell = document.createElement('div');
+    cell.className = 'day-cell empty';
+    grid.appendChild(cell);
+  }
+  for (let d = 1; d <= daysInMonth; d++) {
+    const cell = document.createElement('div');
+    const info = byDay[d];
+    const isToday = new Date(y, m, d).toDateString() === todayStr;
+    cell.className = 'day-cell' + (info ? ' has-data' : '') + (isToday ? ' today' : '') + (info && info.total < 0 ? ' negative' : '');
+    if (info && info.total >= 0) {
+      const ratio = info.total / maxDayTotal;
+      const step = ratio > 0.75 ? 'var(--seq-450)' : ratio > 0.5 ? 'var(--seq-350)' : ratio > 0.25 ? 'var(--seq-200)' : 'var(--seq-100)';
+      cell.style.background = step;
+      if (ratio > 0.5) cell.style.color = '#ffffff';
+    }
+    cell.innerHTML = `<div class="dnum">${d}</div>` +
+      (info ? `<div class="damt">${fmtCompact(info.total)}</div><div class="dcount">${info.count}건</div>` : '');
+    if (info) {
+      cell.addEventListener('click', () => {
+        state.selectedDate = d;
+        document.querySelectorAll('.day-cell.selected').forEach(el => el.classList.remove('selected'));
+        cell.classList.add('selected');
+        renderSidePanel(d);
+      });
+    }
+    grid.appendChild(cell);
+  }
+}
+
+function renderStats() {
+  const monthTx = txForMonth(state.year, state.month);
+  const total = monthTx.reduce((s,t) => s + t._amount, 0);
+  document.getElementById('tileMonthTotal').textContent = fmtKRW(total);
+  document.getElementById('tileMonthCount').textContent = monthTx.length + '건';
+
+  const byAcct = {};
+  monthTx.forEach(t => {
+    const key = t['Acct name'] || t['Acct'];
+    byAcct[key] = (byAcct[key] || 0) + t._amount;
+  });
+  const top = Object.entries(byAcct).sort((a,b) => b[1]-a[1])[0];
+  document.getElementById('tileTopAcct').innerHTML = top ? `${top[0]} <small>${fmtCompact(top[1])}</small>` : '–';
+}
+
+function renderAcctTable() {
+  document.getElementById('acctTableTitle').textContent = `${state.year}년 ${state.month+1}월 Acct별 지출`;
+  const monthTx = txForMonth(state.year, state.month);
+  const byAcct = {};
+  monthTx.forEach(t => {
+    const key = t['Acct'];
+    byAcct[key] = byAcct[key] || { name: t['Acct name'], cat: t['Category'], total: 0 };
+    byAcct[key].total += t._amount;
+  });
+  const entries = Object.entries(byAcct).sort((a,b) => b[1].total - a[1].total);
+  const maxTotal = Math.max(1, ...entries.map(e => e[1].total));
+  const tbody = document.getElementById('acctTableBody');
+  if (!entries.length) {
+    tbody.innerHTML = `<tr><td colspan="3" style="text-align:center;color:var(--text-muted);padding:20px 0;">이 달 지출 내역이 없어요</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = entries.map(([acct, v]) => {
+    const width = Math.max(0, Math.min(100, (v.total / maxTotal * 100)));
+    return `
+    <tr>
+      <td><div class="cat-name"><span>${v.name || acct}</span><span class="sub">${acct} · ${v.cat || ''}</span></div></td>
+      <td class="num${v.total < 0 ? ' amt-neg' : ''}">${fmtKRW(v.total)}</td>
+      <td><div class="bar-track"><div class="bar-fill" style="width:${width.toFixed(0)}%"></div></div></td>
+    </tr>
+  `;
+  }).join('');
+}
+
+function renderSidePanel(day) {
+  const panel = document.getElementById('sidePanel');
+  if (!day) {
+    panel.innerHTML = `<h3>날짜를 선택하세요</h3><div class="empty-state">달력에서 날짜를 클릭하면<br>그날 지출 내역이 여기 표시돼요.</div>`;
+    return;
+  }
+  const items = TX.filter(t => t._y === state.year && t._m === state.month && t._day === day)
+                   .sort((a,b) => b._amount - a._amount);
+  const total = items.reduce((s,t) => s + t._amount, 0);
+  panel.innerHTML = `<h3>${state.year}년 ${state.month+1}월 ${day}일 · ${items.length}건 · ${fmtKRW(total)}</h3>` +
+    items.map(t => `
+      <div class="tx-item">
+        <div class="amt">${fmtKRW(t._amount)}</div>
+        <div class="acct">${t['Acct name']} (${t['Acct']})</div>
+        <div class="who">${t['담당자/업체명 (원본:Document Header Text)'] || ''}</div>
+        <div class="desc">${t['내용 (원본:Name)'] || ''}${t['Entered by'] ? ' · ' + t['Entered by'] : ''}</div>
+      </div>
+    `).join('');
+}
+
+document.getElementById('prevBtn').addEventListener('click', () => {
+  state.month -= 1;
+  if (state.month < 0) { state.month = 11; state.year -= 1; }
+  state.selectedDate = null;
+  render();
+});
+document.getElementById('nextBtn').addEventListener('click', () => {
+  state.month += 1;
+  if (state.month > 11) { state.month = 0; state.year += 1; }
+  state.selectedDate = null;
+  render();
+});
+document.getElementById('refreshBtn').addEventListener('click', loadData);
+
+loadData();
+</script>
+</body>
+</html>
